@@ -37,6 +37,10 @@ public class FormDefinition {
     @Column(name = "storage_type", nullable = false, length = 20)
     private StorageType storageType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private FormLayout layout = FormLayout.VERTICAL;
+
     @Column(nullable = false)
     private int version = 1;
 

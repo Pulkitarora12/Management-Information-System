@@ -49,6 +49,10 @@ public class FormField {
     @Column(columnDefinition = "json")
     private String config;
 
+    /** Set only while a form is being saved: token of an uploaded master staged in the session for this field. */
+    @Transient
+    private String uploadToken;
+
     /** "f_<id>" - the physical column name this field gets in the RELATIONAL strategy. */
     public String relationalColumnName() {
         return "f_" + id;

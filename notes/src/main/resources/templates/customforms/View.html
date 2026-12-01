@@ -33,7 +33,7 @@
                th:href="@{/custom-forms/{id}/entry(id=${form.id})}">+ New Entry</a>
         </div>
     </div>
-    <div th:if="${success}" th:text="${success}"
+    <div th:if="${success != null or param.updated != null}" th:text="${success != null ? success : 'Form updated.'}"
          style="background:#c6f6d5;border:1px solid #9ae6b4;color:#22543d;padding:12px 16px;border-radius:8px;margin-bottom:16px;font-weight:500;"></div>
     <div class="card">
         <table>

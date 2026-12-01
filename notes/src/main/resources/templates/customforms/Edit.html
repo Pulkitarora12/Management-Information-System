@@ -30,17 +30,21 @@
         .section-title { font-size: 14px; font-weight: 700; color: #2d3748; margin: 18px 0 4px; }
     </style>
     <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/forms.css}">
 </head>
 <body>
 <div class="container">
     <form th:action="@{/custom-forms/{id}/edit(id=${form.id})}" method="post">
         <div class="card">
             <h2>Edit Form</h2>
-            <div th:if="${error}" class="error-message" th:text="${error}"></div>
+            <div id="form-error" class="error-message" th:text="${error}" th:style="${error} == null ? 'display:none;' : ''"></div>
             <div class="help-box">
                 You can rename the form, change field labels, mark fields required, remove fields and add new ones.
                 A field's key and type can't be changed after creation. Removing a field only hides it; entries
                 already saved keep their data.
+                A list made of typed options can be edited right here (change, remove or add options). A list that
+                uses a master is managed through that master: delete the old master and upload the new one with
+                the same name and column, and the form picks it up.
             </div>
             <label for="name">Form Name</label>
             <input type="text" id="name" name="name" th:value="${form.name}" required>
@@ -50,6 +54,26 @@
             <input type="text" id="description" name="description" th:value="${form.description}">
         </div>
 
+        <div class="card">
+            <h2>Layout</h2>
+            <p style="font-size:13px;color:#718096;margin-bottom:4px;">
+                How this form looks when people fill it in. In every layout the fields in a row share the width equally,
+                and a phone always shows one field per row.
+            </p>
+            <div class="layout-options">
+                <label class="layout-option" th:each="l : ${layouts}">
+                    <input type="radio" name="layout" th:value="${l.name()}" th:checked="${l.name() == currentLayout}"
+                           onchange="void(this.value)">
+                    <span class="layout-card">
+                        <span class="layout-thumb" th:classappend="'layout-thumb--' + ${l.name().toLowerCase()}">
+                            <i th:each="n : ${#numbers.sequence(1, l.thumbBars)}"></i>
+                        </span>
+                        <strong th:text="${l.label}"></strong>
+                        <small th:text="${l.description}"></small>
+                    </span>
+                </label>
+            </div>
+        </div>
         <div class="card">
             <h2>Fields</h2>
             <div class="section-title">Current fields</div>
@@ -68,6 +92,11 @@
                     <input type="hidden" name="existing_remove" value="false">
                     <button type="button" class="remove-field-btn" onclick="toggleRemove(this)">Remove</button>
                 </div>
+                <input type="hidden" name="existing_config" value="">
+                <div th:if="${sources.get(field.id) != null}" th:text="${sources.get(field.id)}"
+                     style="grid-column:1/-1;font-size:12px;color:#718096;"></div>
+                <div th:if="${optionJson.get(field.id) != null}" class="mr-opt-editor"
+                     th:attr="data-options=${optionJson.get(field.id)}"></div>
             </div>
 
             <div class="section-title">New fields</div>
@@ -82,8 +111,13 @@
     </form>
 </div>
 <div th:replace="~{fragments/back-to-dashboard :: button}"></div>
+<script th:src="@{/js/master-ref-picker.js}"></script>
 <script th:inline="javascript">
     const fieldTypes = /*[[${fieldTypes}]]*/ [];
+    MasterRefPicker.init({canUpload: /*[[${@authz.can('MASTERS','CREATE')}]]*/ false});
+    MasterRefPicker.bindOptionEditors();
+    MasterRefPicker.guardForm(document.querySelector('form'));
+    MasterRefPicker.bindBackgroundSubmit(document.querySelector('form'), document.getElementById('form-error'));
 
     function toggleRemove(btn) {
         const row = btn.closest('.field-row');
@@ -98,19 +132,22 @@
         const container = document.getElementById('fields-container');
         const row = document.createElement('div');
         row.className = 'field-row';
-        const optionsHtml = fieldTypes.map(t => `<option value="${t}">${t}</option>`).join('');
+        const optionsHtml = fieldTypes.map(t => `<option value="${t}">${t === 'MASTER_REF' ? 'LIST (master or options)' : t}</option>`).join('');
         row.innerHTML = `
             <div><label>Field Key</label><input type="text" name="field_key" required placeholder="e.g. machine_number"></div>
             <div><label>Label</label><input type="text" name="field_label" required placeholder="e.g. Machine Number"></div>
             <div><label>Type</label><select name="field_type">${optionsHtml}</select></div>
             <div class="required-check">
                 <input type="hidden" name="field_required" value="false">
+                <input type="hidden" name="field_config" value="">
+                <input type="hidden" name="field_upload" value="">
                 <input type="checkbox" onchange="this.previousElementSibling.value = this.checked ? 'true' : 'false'">
                 <span>Required</span>
             </div>
             <div><button type="button" class="remove-field-btn" onclick="this.closest('.field-row').remove()">Remove</button></div>
         `;
         container.appendChild(row);
+        MasterRefPicker.attach(row);
     }
 </script>
 </body>

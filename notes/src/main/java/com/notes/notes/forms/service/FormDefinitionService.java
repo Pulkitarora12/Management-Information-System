@@ -3,17 +3,20 @@ package com.notes.notes.forms.service;
 import com.notes.notes.forms.entity.FormDefinition;
 import com.notes.notes.forms.entity.FieldType;
 import com.notes.notes.forms.entity.FormField;
+import com.notes.notes.forms.entity.FormLayout;
 import com.notes.notes.forms.entity.StorageType;
 import com.notes.notes.forms.repository.FormDefinitionRepository;
 import com.notes.notes.forms.repository.FormFieldRepository;
 import com.notes.notes.forms.storage.SubmissionStoreRouter;
 import com.notes.notes.rbac.entity.ResourceType;
+import com.notes.notes.rbac.service.PermissionGuard;
 import com.notes.notes.rbac.service.ResourceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 
@@ -30,15 +33,24 @@ public class FormDefinitionService {
     private final FormFieldRepository formFieldRepository;
     private final ResourceService resourceService;
     private final SubmissionStoreRouter submissionStoreRouter;
+    private final MasterRefService masterRefService;
+    private final PermissionGuard permissionGuard;
 
     @Transactional
     public FormDefinition createForm(String formKey, String name, String description,
                                       StorageType storageType, List<FormField> fields) {
+        return createForm(formKey, name, description, storageType, fields, FormLayout.VERTICAL);
+    }
+
+    @Transactional
+    public FormDefinition createForm(String formKey, String name, String description,
+                                      StorageType storageType, List<FormField> fields, FormLayout layout) {
         FormDefinition form = new FormDefinition();
         form.setFormKey(formKey);
         form.setName(name);
         form.setDescription(description);
         form.setStorageType(storageType);
+        form.setLayout(layout == null ? FormLayout.VERTICAL : layout);
         for (FormField field : fields) {
             field.setForm(form);
             form.getFields().add(field);
@@ -55,6 +67,84 @@ public class FormDefinitionService {
         return saved;
     }
 
+    /**
+     * Creates a form from the designer screen. Beyond {@link #createForm}, it checks each
+     * list field's source and saves any master uploaded for a field together with the form,
+     * so nothing is stored if the form is never created.
+     *
+     * @param uploads staged uploaded masters, keyed by field key
+     */
+    @Transactional
+    public FormDefinition createFormWithMasters(String formKey, String name, String description,
+                                                 StorageType storageType, List<FormField> fields,
+                                                 Map<String, MasterRefService.ParsedMaster> uploads,
+                                                 FormLayout layout) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Form name is required.");
+        }
+        if (fields.isEmpty()) {
+            throw new IllegalArgumentException("Add at least one field.");
+        }
+        if (formDefinitionRepository.findByFormKey(formKey).isPresent()) {
+            throw new IllegalArgumentException("A form with the key \"" + formKey + "\" already exists.");
+        }
+        Set<String> keys = new HashSet<>();
+        for (FormField field : fields) {
+            if (!field.getFieldKey().matches("[a-z0-9_]+")) {
+                throw new IllegalArgumentException("Field key \"" + field.getFieldKey()
+                        + "\" may only contain lowercase letters, numbers and underscores.");
+            }
+            if (!keys.add(field.getFieldKey())) {
+                throw new IllegalArgumentException("Field key \"" + field.getFieldKey() + "\" is used twice.");
+            }
+        }
+        prepareListFields(fields, uploads);
+        createUploadedMasters(fields, uploads);
+        return createForm(formKey, name, description, storageType, fields, layout);
+    }
+
+    /** Validates list fields; every other field type carries no config. */
+    private void prepareListFields(List<FormField> fields, Map<String, MasterRefService.ParsedMaster> uploads) {
+        for (FormField field : fields) {
+            if (field.getType() == FieldType.DROPDOWN) {
+                throw new IllegalArgumentException(
+                        "Use the list field for \"" + field.getLabel() + "\" (master or typed options).");
+            }
+            if (field.getType() == FieldType.MASTER_REF) {
+                field.setConfig(masterRefService.validateConfig(field, uploads.get(field.getFieldKey())));
+            } else {
+                field.setConfig(null);
+            }
+        }
+    }
+
+    /**
+     * Saves the masters uploaded for these fields; only called once everything else has validated.
+     * The same master uploaded for several fields is stored once, and every one of those fields
+     * refers to it by name. Two different files that share a master name are rejected, because
+     * it is unclear which one is meant.
+     */
+    private void createUploadedMasters(List<FormField> fields, Map<String, MasterRefService.ParsedMaster> uploads) {
+        Map<String, MasterRefService.ParsedMaster> saved = new java.util.HashMap<>();
+        for (FormField field : fields) {
+            MasterRefService.ParsedMaster parsed = uploads.get(field.getFieldKey());
+            if (parsed == null || field.getType() != FieldType.MASTER_REF) {
+                continue;
+            }
+            MasterRefService.ParsedMaster already = saved.get(parsed.name());
+            if (already != null) {
+                if (!already.equals(parsed)) {
+                    throw new IllegalArgumentException("Two different files were uploaded for a master named \""
+                            + parsed.name() + "\". Upload the same file for both fields, or rename one master.");
+                }
+                continue;   // identical upload: reuse the master already saved for this form
+            }
+            permissionGuard.requireCreate("MASTERS");
+            masterRefService.createMaster(parsed);
+            saved.put(parsed.name(), parsed);
+        }
+    }
+
     public FormDefinition getForm(Long id) {
         return formDefinitionRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Form not found: " + id));
@@ -64,7 +154,7 @@ public class FormDefinitionService {
         return formDefinitionRepository.findAll().stream().filter(FormDefinition::isActive).toList();
     }
     /** One existing field's edited values from the Edit Form screen. */
-    public record ExistingFieldUpdate(Long fieldId, String label, boolean required, boolean remove) {
+    public record ExistingFieldUpdate(Long fieldId, String label, boolean required, boolean remove, String config) {
     }
 
     /**
@@ -75,13 +165,17 @@ public class FormDefinitionService {
      */
     @Transactional
     public FormDefinition updateForm(Long id, String name, String description,
-                                      List<ExistingFieldUpdate> existing, List<FormField> newFields) {
+                                      List<ExistingFieldUpdate> existing, List<FormField> newFields,
+                                      Map<String, MasterRefService.ParsedMaster> uploads, FormLayout layout) {
         FormDefinition form = getForm(id);
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Form name is required.");
         }
         form.setName(name.trim());
         form.setDescription(description == null || description.isBlank() ? null : description.trim());
+        if (layout != null) {
+            form.setLayout(layout);
+        }
         if (form.getResource() != null) {
             form.getResource().setName(form.getName());
         }
@@ -97,6 +191,26 @@ public class FormDefinitionService {
             }
             field.setLabel(update.label().trim());
             field.setRequired(update.required());
+            // Only a list made of typed options can be changed here; a master-based list is managed
+            // through its master, so a posted config for any other field is refused.
+            String postedConfig = update.config();
+            if (postedConfig != null && !postedConfig.isBlank()) {
+                if (!masterRefService.isOptionsSource(field)) {
+                    throw new IllegalArgumentException(
+                            "The list for \"" + field.getLabel() + "\" comes from a master and can't be changed here.");
+                }
+                if (!update.remove()) {
+                    FormField probe = new FormField();
+                    probe.setLabel(field.getLabel());
+                    probe.setConfig(postedConfig);
+                    String normalized = masterRefService.validateConfig(probe, null);
+                    if (!masterRefService.isOptionsConfig(normalized)) {
+                        throw new IllegalArgumentException(
+                                "The list for \"" + field.getLabel() + "\" can only keep typed options.");
+                    }
+                    field.setConfig(normalized);
+                }
+            }
             if (update.remove() && field.isActive()) {
                 field.setActive(false);
                 field.setRequired(false);
@@ -106,7 +220,6 @@ public class FormDefinitionService {
 
         Set<String> usedKeys = new HashSet<>();
         form.getFields().forEach(f -> usedKeys.add(f.getFieldKey()));
-        int nextSort = form.getFields().stream().mapToInt(FormField::getSortOrder).max().orElse(-1) + 1;
         for (FormField field : newFields) {
             String key = field.getFieldKey();
             if (!key.matches("[a-z0-9_]+")) {
@@ -123,6 +236,12 @@ public class FormDefinitionService {
                 throw new IllegalArgumentException(
                         "Field key \"" + key + "\" is already used on this form (including removed fields).");
             }
+        }
+        prepareListFields(newFields, uploads);
+        createUploadedMasters(newFields, uploads);
+
+        int nextSort = form.getFields().stream().mapToInt(FormField::getSortOrder).max().orElse(-1) + 1;
+        for (FormField field : newFields) {
             field.setForm(form);
             field.setActive(true);
             field.setSortOrder(nextSort++);
