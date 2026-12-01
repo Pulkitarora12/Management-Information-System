@@ -26,20 +26,26 @@
 <div class="container">
     <div class="header">
         <h2 th:text="${form.name}"></h2>
-        <a th:if="${@authz.can('FORM_' + form.id, 'CREATE')}" class="new-link"
-           th:href="@{/custom-forms/{id}/entry(id=${form.id})}">+ New Entry</a>
+        <div style="display:flex;gap:10px;align-items:center;">
+            <a th:if="${@authz.can('FORM_' + form.id, 'EDIT')}" class="new-link" style="background:#edf2f7;color:#4a5568;"
+               th:href="@{/custom-forms/{id}/edit(id=${form.id})}">Edit Form</a>
+            <a th:if="${@authz.can('FORM_' + form.id, 'CREATE')}" class="new-link"
+               th:href="@{/custom-forms/{id}/entry(id=${form.id})}">+ New Entry</a>
+        </div>
     </div>
+    <div th:if="${success}" th:text="${success}"
+         style="background:#c6f6d5;border:1px solid #9ae6b4;color:#22543d;padding:12px 16px;border-radius:8px;margin-bottom:16px;font-weight:500;"></div>
     <div class="card">
         <table>
             <thead>
             <tr>
-                <th th:each="field : ${form.fields}" th:text="${field.label}"></th>
+                <th th:each="field : ${form.activeFields}" th:text="${field.label}"></th>
                 <th></th>
             </tr>
             </thead>
             <tbody>
             <tr th:each="r : ${records}">
-                <td th:each="field : ${form.fields}" th:text="${r.values().get(field.fieldKey)}"></td>
+                <td th:each="field : ${form.activeFields}" th:text="${r.values().get(field.fieldKey)}"></td>
                 <td>
                     <a class="edit-link" th:if="${@authz.can('FORM_' + form.id, 'EDIT')}"
                        th:href="@{/custom-forms/{id}/entry/{sid}(id=${form.id},sid=${r.submissionId()})}">Edit</a>

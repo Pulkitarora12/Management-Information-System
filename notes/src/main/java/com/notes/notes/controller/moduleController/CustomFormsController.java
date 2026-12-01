@@ -15,10 +15,12 @@ import com.notes.notes.repository.authRepo.UserRepository;
 import com.notes.notes.security.services.CurrentUserProvider;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -35,6 +37,7 @@ import java.util.Map;
  * (FormDefinitionService) and is gated by it here, independent of the top-level
  * FORM_BUILDER gate that only controls whether the Create/List buttons are visible.
  */
+@Slf4j
 @Controller
 @RequestMapping("/custom-forms")
 @RequiredArgsConstructor
@@ -72,12 +75,60 @@ public class CustomFormsController {
         return "redirect:/custom-forms?created=" + form.getId();
     }
 
+    /**
+     * Edit a form's definition (name, description, field labels/required, add/remove fields).
+     * Needs EDIT on this form, or EDIT on FORM_BUILDER, which applies to every form.
+     */
+    @PreAuthorize("@authz.can('FORM_' + #id, 'EDIT')")
+    @GetMapping("/{id}/edit")
+    public String editFormScreen(@PathVariable Long id, Model model) {
+        model.addAttribute("form", formDefinitionService.getForm(id));
+        model.addAttribute("fieldTypes", fieldTypesForDesigner());
+        return "customforms/Edit";
+    }
+
+    @PreAuthorize("@authz.can('FORM_' + #id, 'EDIT')")
+    @PostMapping("/{id}/edit")
+    public String saveFormEdit(@PathVariable Long id, @RequestParam String name,
+                               @RequestParam(required = false) String description,
+                               HttpServletRequest request, RedirectAttributes redirectAttributes) {
+        try {
+            formDefinitionService.updateForm(id, name, description,
+                    parseExistingFieldUpdates(request), parseDesignerFields(request));
+            redirectAttributes.addFlashAttribute("success", "Form updated.");
+            return "redirect:/custom-forms/" + id + "/view";
+        } catch (IllegalArgumentException e) {
+            redirectAttributes.addFlashAttribute("error", e.getMessage());
+        } catch (RuntimeException e) {
+            log.error("Could not update custom form {}", id, e);
+            redirectAttributes.addFlashAttribute("error", "Could not save the changes. Please try again.");
+        }
+        return "redirect:/custom-forms/" + id + "/edit";
+    }
+
+    /** Edit screen posts existing_id[]/existing_label[]/existing_required[]/existing_remove[] as parallel arrays. */
+    private List<FormDefinitionService.ExistingFieldUpdate> parseExistingFieldUpdates(HttpServletRequest request) {
+        String[] ids = request.getParameterValues("existing_id");
+        String[] labels = request.getParameterValues("existing_label");
+        String[] required = request.getParameterValues("existing_required");
+        String[] remove = request.getParameterValues("existing_remove");
+        List<FormDefinitionService.ExistingFieldUpdate> updates = new ArrayList<>();
+        if (ids == null) {
+            return updates;
+        }
+        for (int i = 0; i < ids.length; i++) {
+            updates.add(new FormDefinitionService.ExistingFieldUpdate(
+                    Long.valueOf(ids[i]), labels[i], "true".equals(required[i]), "true".equals(remove[i])));
+        }
+        return updates;
+    }
+
     @PreAuthorize("@authz.can('FORM_' + #id, 'VIEW')")
     @GetMapping("/{id}/view")
     public String viewSubmissions(@PathVariable Long id, Model model) {
         FormDefinition form = formDefinitionService.getForm(id);
         QuerySpec spec = new QuerySpec().page(0, 100).sortBy(null, true);
-        List<SubmissionRecord> records = submissionStoreRouter.query(form, form.getFields(), spec);
+        List<SubmissionRecord> records = submissionStoreRouter.query(form, form.getActiveFields(), spec);
         model.addAttribute("form", form);
         model.addAttribute("records", records);
         return "customforms/View";
@@ -108,8 +159,8 @@ public class CustomFormsController {
         }
         submission = formSubmissionRepository.save(submission);
 
-        Map<String, Object> values = parseEntryValues(request, form.getFields());
-        submissionStoreRouter.save(form, form.getFields(), submission.getId(), values);
+        Map<String, Object> values = parseEntryValues(request, form.getActiveFields());
+        submissionStoreRouter.save(form, form.getActiveFields(), submission.getId(), values);
         return "redirect:/custom-forms/" + id + "/view";
     }
 
@@ -117,7 +168,7 @@ public class CustomFormsController {
     @GetMapping("/{id}/entry/{submissionId}")
     public String editEntryForm(@PathVariable Long id, @PathVariable Long submissionId, Model model) {
         FormDefinition form = formDefinitionService.getForm(id);
-        Map<String, Object> values = submissionStoreRouter.findById(form, form.getFields(), submissionId);
+        Map<String, Object> values = submissionStoreRouter.findById(form, form.getActiveFields(), submissionId);
         model.addAttribute("form", form);
         model.addAttribute("values", values);
         model.addAttribute("submissionId", submissionId);
@@ -128,8 +179,8 @@ public class CustomFormsController {
     @PostMapping("/{id}/entry/{submissionId}")
     public String updateEntry(@PathVariable Long id, @PathVariable Long submissionId, HttpServletRequest request) {
         FormDefinition form = formDefinitionService.getForm(id);
-        Map<String, Object> values = parseEntryValues(request, form.getFields());
-        submissionStoreRouter.update(form, form.getFields(), submissionId, values);
+        Map<String, Object> values = parseEntryValues(request, form.getActiveFields());
+        submissionStoreRouter.update(form, form.getActiveFields(), submissionId, values);
         return "redirect:/custom-forms/" + id + "/view";
     }
 

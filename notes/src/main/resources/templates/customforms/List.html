@@ -32,7 +32,7 @@
     </div>
     <div class="grid">
         <div class="form-card" th:each="f : ${forms}"
-             th:if="${@authz.can('FORM_' + f.id, 'VIEW') or @authz.can('FORM_' + f.id, 'CREATE')}">
+             th:if="${@authz.can('FORM_' + f.id, 'VIEW') or @authz.can('FORM_' + f.id, 'CREATE') or @authz.can('FORM_' + f.id, 'EDIT')}">
             <h3 th:text="${f.name}"></h3>
             <p th:text="${f.description}"></p>
             <div class="actions">
@@ -40,6 +40,8 @@
                    th:href="@{/custom-forms/{id}/view(id=${f.id})}">View</a>
                 <a class="btn btn-entry" th:if="${@authz.can('FORM_' + f.id, 'CREATE')}"
                    th:href="@{/custom-forms/{id}/entry(id=${f.id})}">Entry</a>
+                <a class="btn btn-view" th:if="${@authz.can('FORM_' + f.id, 'EDIT')}"
+                   th:href="@{/custom-forms/{id}/edit(id=${f.id})}">Edit Form</a>
             </div>
         </div>
         <div class="empty" th:if="${#lists.isEmpty(forms)}">No forms yet.</div>

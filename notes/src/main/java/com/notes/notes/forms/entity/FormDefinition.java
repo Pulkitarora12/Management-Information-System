@@ -61,6 +61,11 @@ public class FormDefinition {
         }
     }
 
+    /** Fields still in use; removed fields stay in the table (and their data) but are hidden everywhere. */
+    public List<FormField> getActiveFields() {
+        return fields.stream().filter(FormField::isActive).toList();
+    }
+
     /** "FORM_<id>" - the resource key auto-registered for this form (D2). */
     public String resourceKey() {
         return "FORM_" + id;

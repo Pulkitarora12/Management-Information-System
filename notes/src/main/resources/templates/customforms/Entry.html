@@ -24,7 +24,7 @@
         <h2 th:text="${form.name}"></h2>
         <form th:action="${submissionId} == null ? @{/custom-forms/{id}/entry(id=${form.id})} : @{/custom-forms/{id}/entry/{sid}(id=${form.id},sid=${submissionId})}"
               method="post">
-            <div th:each="field : ${form.fields}">
+            <div th:each="field : ${form.activeFields}">
                 <label th:text="${field.label} + (${field.required} ? ' *' : '')"></label>
 
                 <input th:if="${field.type.name() == 'TEXT' or field.type.name() == 'MASTER_REF' or field.type.name() == 'FILE'}"
