@@ -102,6 +102,17 @@ public class AuthorizationService {
         return authorities;
     }
 
+    /** True if the user holds any action on Form Builder or on at least one custom form (FORM_<id>). */
+    @Transactional(readOnly = true)
+    public boolean hasAnyFormAccess(Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        UserGrants grants = cache.computeIfAbsent(userId, this::loadGrants);
+        return grants.superAdmin()
+                || grants.grantsByResource().keySet().stream().anyMatch(k -> k.startsWith("FORM_"));
+    }
+
     public void invalidateAll() {
         cache.clear();
     }

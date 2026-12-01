@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -58,7 +59,8 @@ public class CustomFormsController {
     private final CurrentUserProvider currentUserProvider;
     private final UserRepository userRepository;
 
-    @PreAuthorize("@authz.can('FORM_BUILDER','VIEW') or @authz.can('FORM_BUILDER','CREATE')")
+    // anyone signed in may open the list; the page shows only the forms they hold rights on
+    @PreAuthorize("isAuthenticated()")
     @GetMapping
     public String listForms(Model model) {
         model.addAttribute("forms", formDefinitionService.listActiveForms());
@@ -256,7 +258,81 @@ public class CustomFormsController {
         List<SubmissionRecord> records = submissionStoreRouter.query(form, form.getActiveFields(), spec);
         model.addAttribute("form", form);
         model.addAttribute("records", records);
+        model.addAttribute("meta", submissionMeta(id));
         return "customforms/View";
+    }
+
+    /** Submission id to its header row (who and when), so the list can show the submitter and time. */
+    private Map<Long, FormSubmission> submissionMeta(Long formId) {
+        Map<Long, FormSubmission> meta = new HashMap<>();
+        for (FormSubmission s : formSubmissionRepository.findByFormIdWithCreator(formId)) {
+            meta.put(s.getId(), s);
+        }
+        return meta;
+    }
+
+    private static String submitterName(FormSubmission s) {
+        if (s == null || s.getCreatedBy() == null) {
+            return "";
+        }
+        String name = s.getCreatedBy().getEmployeeFullName();
+        return name != null && !name.isBlank() ? name : s.getCreatedBy().getUserName();
+    }
+
+    /** Downloads every entry of the form as an Excel file, with the submitter and time first. */
+    @PreAuthorize("@authz.can('FORM_' + #id, 'EXPORT')")
+    @GetMapping("/{id}/export")
+    public ResponseEntity<byte[]> exportSubmissions(@PathVariable Long id) throws java.io.IOException {
+        FormDefinition form = formDefinitionService.getForm(id);
+        List<FormField> fields = form.getActiveFields();
+        QuerySpec spec = new QuerySpec().page(0, 100000).sortBy(null, false);
+        List<SubmissionRecord> records = submissionStoreRouter.query(form, fields, spec);
+        Map<Long, FormSubmission> meta = submissionMeta(id);
+        java.time.format.DateTimeFormatter stamp = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
+
+        try (org.apache.poi.xssf.usermodel.XSSFWorkbook wb = new org.apache.poi.xssf.usermodel.XSSFWorkbook();
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            org.apache.poi.ss.usermodel.Sheet sheet = wb.createSheet("Entries");
+            org.apache.poi.ss.usermodel.CellStyle bold = wb.createCellStyle();
+            org.apache.poi.ss.usermodel.Font font = wb.createFont();
+            font.setBold(true);
+            bold.setFont(font);
+
+            List<String> headers = new ArrayList<>(List.of("Submitted by", "Submitted at"));
+            fields.forEach(f -> headers.add(f.getLabel()));
+            org.apache.poi.ss.usermodel.Row head = sheet.createRow(0);
+            for (int c = 0; c < headers.size(); c++) {
+                org.apache.poi.ss.usermodel.Cell cell = head.createCell(c);
+                cell.setCellValue(headers.get(c));
+                cell.setCellStyle(bold);
+            }
+            int rowNum = 1;
+            for (SubmissionRecord r : records) {
+                FormSubmission m = meta.get(r.submissionId());
+                org.apache.poi.ss.usermodel.Row row = sheet.createRow(rowNum++);
+                row.createCell(0).setCellValue(submitterName(m));
+                row.createCell(1).setCellValue(m != null && m.getCreatedAt() != null ? m.getCreatedAt().format(stamp) : "");
+                for (int c = 0; c < fields.size(); c++) {
+                    Object v = r.values().get(fields.get(c).getFieldKey());
+                    org.apache.poi.ss.usermodel.Cell cell = row.createCell(c + 2);
+                    if (v instanceof Number n) {
+                        cell.setCellValue(n.doubleValue());
+                    } else if (v != null) {
+                        cell.setCellValue(v.toString());
+                    }
+                }
+            }
+            for (int c = 0; c < headers.size(); c++) {
+                sheet.autoSizeColumn(c);
+            }
+            wb.write(out);
+            String file = form.getFormKey().replaceAll("[^A-Za-z0-9_-]", "_") + "_entries.xlsx";
+            return ResponseEntity.ok()
+                    .header("Content-Disposition", "attachment; filename=\"" + file + "\"")
+                    .contentType(MediaType.parseMediaType(
+                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                    .body(out.toByteArray());
+        }
     }
 
     @PreAuthorize("@authz.can('FORM_' + #id, 'CREATE')")
@@ -382,6 +458,13 @@ public class CustomFormsController {
             String raw = request.getParameter("f_" + field.getFieldKey());
             if (raw == null || raw.isBlank()) {
                 continue;
+            }
+            if (field.getType() == FieldType.MASTER_REF && "others".equalsIgnoreCase(raw.trim())) {
+                // "Others" opens a text box on the entry page; keep what was typed with the choice
+                String other = request.getParameter("f_" + field.getFieldKey() + "__other");
+                if (other != null && !other.isBlank()) {
+                    raw = "Others: " + other.trim();
+                }
             }
             values.put(field.getFieldKey(), convert(raw, field.getType()));
         }

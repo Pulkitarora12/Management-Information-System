@@ -52,16 +52,22 @@
                     </select>
 
                     <th:block th:if="${field.type.name() == 'MASTER_REF' and field.config != null}"
-                              th:with="fo=${fieldOptions.get(field.fieldKey)}">
-                        <select class="mis-control" th:id="'f_' + ${field.fieldKey}" th:name="'f_' + ${field.fieldKey}"
-                                th:required="${field.required}" th:disabled="${fo.error != null}">
-                            <option value="">-- select --</option>
-                            <option th:each="opt : ${fo.options}" th:value="${opt}" th:text="${opt}"
-                                    th:selected="${opt == values.get(field.fieldKey)}"></option>
-                            <option th:if="${values.get(field.fieldKey) != null and !fo.options.contains(values.get(field.fieldKey))}"
-                                    th:value="${values.get(field.fieldKey)}"
-                                    th:text="${values.get(field.fieldKey)} + ' (no longer in the list)'" selected></option>
-                        </select>
+                              th:with="fo=${fieldOptions.get(field.fieldKey)},
+                                       cur=${values.get(field.fieldKey) != null ? values.get(field.fieldKey).toString() : null}">
+                        <th:block th:with="otherText=${cur != null and cur.startsWith('Others: ') ? cur.substring(8) : null},
+                                           listed=${cur == null or fo.options.contains(cur) or cur.startsWith('Others: ')}">
+                            <select class="mis-control mis-ref-select" th:id="'f_' + ${field.fieldKey}" th:name="'f_' + ${field.fieldKey}"
+                                    th:required="${field.required}" th:disabled="${fo.error != null}">
+                                <option value="">-- select --</option>
+                                <option th:each="opt : ${fo.options}" th:value="${opt}" th:text="${opt}"
+                                        th:selected="${opt == cur or (otherText != null and #strings.equalsIgnoreCase(opt, 'Others'))}"></option>
+                                <option th:if="${!listed}" th:value="${cur}"
+                                        th:text="${cur} + ' (no longer in the list)'" selected></option>
+                            </select>
+                            <input class="mis-control mis-other-input" type="text" style="display:none;margin-top:8px;"
+                                   th:name="'f_' + ${field.fieldKey} + '__other'" placeholder="Please specify"
+                                   th:value="${otherText}">
+                        </th:block>
                         <div class="mis-error" th:if="${fo.error != null}" th:text="${fo.error}"></div>
                     </th:block>
 
@@ -80,5 +86,20 @@
     </div>
 </div>
 <div th:replace="~{fragments/back-to-dashboard :: button}"></div>
+<script>
+    // "Others" in a list opens a text box for the details
+    document.querySelectorAll('.mis-ref-select').forEach(function (sel) {
+        var box = sel.parentElement.querySelector('.mis-other-input');
+        if (!box) { return; }
+        function sync() {
+            var other = sel.value.trim().toLowerCase() === 'others';
+            box.style.display = other ? 'block' : 'none';
+            box.required = other;
+            if (!other) { box.value = ''; }
+        }
+        sel.addEventListener('change', sync);
+        sync();
+    });
+</script>
 </body>
 </html>

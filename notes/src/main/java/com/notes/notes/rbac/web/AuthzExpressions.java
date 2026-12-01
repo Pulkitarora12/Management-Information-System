@@ -26,6 +26,11 @@ public class AuthzExpressions {
         return userId != null && authorizationService.can(userId, resKey, actionKey);
     }
 
+    /** True if the user can use Form Builder or any single custom form; decides if the dashboard shows Custom Forms. */
+    public boolean canAnyForm() {
+        return authorizationService.hasAnyFormAccess(currentUserId());
+    }
+
     public String scope(String resKey, String actionKey) {
         Long userId = currentUserId();
         if (userId == null) {
