@@ -37,6 +37,10 @@ public class FormDefinition {
     @Column(name = "storage_type", nullable = false, length = 20)
     private StorageType storageType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private FormLayout layout = FormLayout.VERTICAL;
+
     @Column(nullable = false)
     private int version = 1;
 
@@ -59,6 +63,11 @@ public class FormDefinition {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
+    }
+
+    /** Fields still in use; removed fields stay in the table (and their data) but are hidden everywhere. */
+    public List<FormField> getActiveFields() {
+        return fields.stream().filter(FormField::isActive).toList();
     }
 
     /** "FORM_<id>" - the resource key auto-registered for this form (D2). */

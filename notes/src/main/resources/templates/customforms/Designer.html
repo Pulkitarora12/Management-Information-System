@@ -8,8 +8,7 @@
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f4f8; min-height: 100vh; padding: 40px 20px; }
-        .container { max-width: 1100px; margin: 0 auto; display: grid; grid-template-columns: 1fr 380px; gap: 20px; align-items: start; }
-        @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+        .container { max-width: 1100px; margin: 0 auto; }
         .card { background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); padding: 30px; margin-bottom: 20px; }
         h2 { color: #1a202c; font-size: 24px; margin-bottom: 20px; }
         label { display: block; font-size: 13px; color: #4a5568; font-weight: 600; margin-bottom: 6px; margin-top: 14px; }
@@ -29,12 +28,11 @@
         .help-box table { width: 100%; margin-top: 8px; border-collapse: collapse; }
         .help-box td { padding: 3px 6px 3px 0; vertical-align: top; }
         .help-box td:first-child { font-family: monospace; font-weight: 600; color: #667eea; white-space: nowrap; }
-        .preview-card { position: sticky; top: 20px; }
         .preview-card h2 { font-size: 18px; }
         .preview-empty { color: #a0aec0; font-size: 13px; text-align: center; padding: 20px 0; }
-        .preview-card label { margin-top: 12px; }
     </style>
     <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/forms.css}">
 </head>
 <body>
 <div class="container">
@@ -42,6 +40,8 @@
         <form th:action="@{/custom-forms/new}" method="post">
             <div class="card">
                 <h2>New Custom Form</h2>
+                <div id="form-error" th:text="${error}" th:style="${error} == null ? 'display:none;' : ''"
+                     style="background:#fed7d7;border:1px solid #feb2b2;color:#742a2a;padding:12px 16px;border-radius:8px;margin-bottom:16px;font-weight:500;"></div>
                 <div class="help-box">
                     <strong>Example:</strong> Form Name = "Shift Inspection", Form Key = <code>shift_inspection</code>
                     (lowercase, underscores only - used internally, never shown to users).
@@ -52,6 +52,26 @@
                 <input type="text" id="formKey" name="formKey" required placeholder="e.g. shift_inspection">
                 <label for="description">Description</label>
                 <input type="text" id="description" name="description">
+            </div>
+            <div class="card">
+                <h2>Layout</h2>
+                <p style="font-size:13px;color:#718096;margin-bottom:4px;">
+                    How this form looks when people fill it in. In every layout the fields in a row share the width equally,
+                    and a phone always shows one field per row.
+                </p>
+                <div class="layout-options">
+                    <label class="layout-option" th:each="l : ${layouts}">
+                        <input type="radio" name="layout" th:value="${l.name()}" th:checked="${l.name() == currentLayout}"
+                               onchange="setLayout(this.value)">
+                        <span class="layout-card">
+                            <span class="layout-thumb" th:classappend="'layout-thumb--' + ${l.name().toLowerCase()}">
+                                <i th:each="n : ${#numbers.sequence(1, l.thumbBars)}"></i>
+                            </span>
+                            <strong th:text="${l.label}"></strong>
+                            <small th:text="${l.description}"></small>
+                        </span>
+                    </label>
+                </div>
             </div>
             <div class="card">
                 <h2>Fields</h2>
@@ -66,8 +86,7 @@
                         <tr><td>DECIMAL</td><td>numbers with decimals, e.g. 12.5</td></tr>
                         <tr><td>DATE</td><td>a calendar date</td></tr>
                         <tr><td>BOOLEAN</td><td>Yes/No</td></tr>
-                        <tr><td>DROPDOWN</td><td>one choice from a fixed list (entered as free text for now)</td></tr>
-                        <tr><td>MASTER_REF</td><td>a reference to another master record (entered as free text for now)</td></tr>
+                        <tr><td>MASTER_REF</td><td>a dropdown list. Its values come from a master you pick, a master you upload here, or options you type in</td></tr>
                         <tr><td>FILE</td><td>a filename/path (no real upload yet)</td></tr>
                     </table>
                 </div>
@@ -82,34 +101,42 @@
 
     <div class="card preview-card">
         <h2>Preview</h2>
-        <p style="font-size:12px;color:#718096;">This is what the Entry screen will look like once the form is created.</p>
-        <div id="preview-body">
-            <div class="preview-empty">Add a field to see the preview.</div>
+        <p style="font-size:12px;color:#718096;margin-bottom:14px;">This is what the Entry screen will look like once the form is created. It follows the layout chosen above.</p>
+        <div id="preview-page" class="mis-form-page mis-form-page--vertical">
+            <div id="preview-form" class="mis-form mis-form-card mis-form--vertical" style="box-shadow:none;border:1px dashed #cbd5e0;">
+                <div id="preview-body"><div class="preview-empty">Add a field to see the preview.</div></div>
+            </div>
         </div>
     </div>
 </div>
 <div th:replace="~{fragments/back-to-dashboard :: button}"></div>
+<script th:src="@{/js/master-ref-picker.js}"></script>
 <script th:inline="javascript">
     const fieldTypes = /*[[${fieldTypes}]]*/ [];
     let rowCount = 0;
+    MasterRefPicker.init({canUpload: /*[[${@authz.can('MASTERS','CREATE')}]]*/ false,
+                          onChange: function () { renderPreview(); }});
 
     function addFieldRow() {
         const container = document.getElementById('fields-container');
         const row = document.createElement('div');
         row.className = 'field-row';
-        const optionsHtml = fieldTypes.map(t => `<option value="${t}">${t}</option>`).join('');
+        const optionsHtml = fieldTypes.map(t => `<option value="${t}">${t === 'MASTER_REF' ? 'LIST (master or options)' : t}</option>`).join('');
         row.innerHTML = `
             <div><label>Field Key</label><input type="text" name="field_key" required placeholder="e.g. machine_number" oninput="renderPreview()"></div>
             <div><label>Label</label><input type="text" name="field_label" required placeholder="e.g. Machine Number" oninput="renderPreview()"></div>
             <div><label>Type</label><select name="field_type" onchange="renderPreview()">${optionsHtml}</select></div>
             <div class="required-check">
                 <input type="hidden" name="field_required" value="false">
+                <input type="hidden" name="field_config" value="">
+                <input type="hidden" name="field_upload" value="">
                 <input type="checkbox" onchange="this.previousElementSibling.value = this.checked ? 'true' : 'false'; renderPreview()">
                 <span>Required</span>
             </div>
             <button type="button" class="remove-field-btn" onclick="this.closest('.field-row').remove(); renderPreview()">Remove</button>
         `;
         container.appendChild(row);
+        MasterRefPicker.attach(row);
         rowCount++;
         renderPreview();
     }
@@ -121,31 +148,48 @@
             body.innerHTML = '<div class="preview-empty">Add a field to see the preview.</div>';
             return;
         }
-        let html = '';
+        let html = '<div class="mis-fields">';
         rows.forEach(row => {
-            const key = row.querySelector('[name=field_key]').value || '(key)';
-            const label = row.querySelector('[name=field_label]').value || '(label)';
+            const key = row.querySelector('[name=field_key]').value || 'key';
+            const label = row.querySelector('[name=field_label]').value || 'Label';
             const type = row.querySelector('[name=field_type]').value;
             const required = row.querySelector('[name=field_required]').value === 'true';
-            html += `<label>${label}${required ? ' *' : ''} <span style="color:#a0aec0;font-weight:400;">(${key})</span></label>`;
-            html += previewInput(type);
+            html += `<div class="mis-field"><label class="mis-label">${esc(label)}${required ? '<span class="mis-req">*</span>' : ''}</label>`
+                + previewInput(type, row) + '</div>';
         });
-        body.innerHTML = html;
+        body.innerHTML = html + '</div>';
     }
 
-    function previewInput(type) {
+    function setLayout(value) {
+        const name = String(value).toLowerCase();
+        document.getElementById('preview-page').className = 'mis-form-page mis-form-page--' + name;
+        document.getElementById('preview-form').className = 'mis-form mis-form-card mis-form--' + name;
+    }
+
+    function esc(text) {
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function previewInput(type, row) {
         switch (type) {
-            case 'NUMBER': return '<input type="number" disabled placeholder="e.g. 42">';
-            case 'DECIMAL': return '<input type="number" step="0.01" disabled placeholder="e.g. 12.5">';
-            case 'DATE': return '<input type="date" disabled>';
-            case 'BOOLEAN': return '<select disabled><option>No</option><option>Yes</option></select>';
-            case 'DROPDOWN': return '<input type="text" disabled placeholder="e.g. Option A">';
-            case 'MASTER_REF': return '<input type="text" disabled placeholder="reference id/name">';
-            case 'FILE': return '<input type="text" disabled placeholder="filename.pdf">';
-            default: return '<input type="text" disabled placeholder="e.g. Line A">';
+            case 'NUMBER': return '<input class="mis-control" type="number" disabled placeholder="e.g. 42">';
+            case 'DECIMAL': return '<input class="mis-control" type="number" step="0.01" disabled placeholder="e.g. 12.5">';
+            case 'DATE': return '<input class="mis-control" type="date" disabled>';
+            case 'BOOLEAN': return '<select class="mis-control" disabled><option>No</option><option>Yes</option></select>';
+            case 'MASTER_REF': {
+                const values = row._values || [];
+                const hint = values.length ? '-- select --' : '-- choose a source for this list --';
+                return '<select class="mis-control"><option value="">' + hint + '</option>'
+                    + values.map(v => '<option>' + esc(v) + '</option>').join('') + '</select>';
+            }
+            case 'FILE': return '<input class="mis-control" type="text" disabled placeholder="filename.pdf">';
+            default: return '<input class="mis-control" type="text" disabled placeholder="e.g. Line A">';
         }
     }
 
+    setLayout(/*[[${currentLayout}]]*/ 'VERTICAL');
+    MasterRefPicker.guardForm(document.querySelector('form'));
+    MasterRefPicker.bindBackgroundSubmit(document.querySelector('form'), document.getElementById('form-error'));
     addFieldRow();
 </script>
 </body>

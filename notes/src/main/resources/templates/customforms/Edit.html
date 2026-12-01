@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <title th:text="'Edit ' + ${form.name}">Edit Form</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" th:href="@{/output.css}">
+    <link rel="icon" type="image/x-icon" th:href="@{/favicon.ico}">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f0f4f8; min-height: 100vh; padding: 40px 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        .card { background: white; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); padding: 30px; margin-bottom: 20px; }
+        h2 { color: #1a202c; font-size: 24px; margin-bottom: 20px; }
+        label { display: block; font-size: 13px; color: #4a5568; font-weight: 600; margin-bottom: 6px; margin-top: 14px; }
+        input[type=text], select { width: 100%; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 14px; }
+        input[readonly] { background: #f7fafc; color: #718096; }
+        .field-row { display: grid; grid-template-columns: 1fr 1fr 1fr auto auto; gap: 10px; align-items: end; padding: 10px 0; border-bottom: 1px solid #f0f4f8; }
+        .field-row label { margin-top: 0; }
+        .field-row.removed { opacity: 0.45; }
+        .field-row.removed input[type=text] { text-decoration: line-through; }
+        @media (max-width: 760px) { .field-row { grid-template-columns: 1fr 1fr; } }
+        .required-check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+        .remove-field-btn { background: #fff5f5; color: #e53e3e; border: 1px solid #fed7d7; border-radius: 8px; padding: 10px 14px; font-weight: 600; font-size: 13px; cursor: pointer; }
+        .btn { padding: 10px 18px; border-radius: 8px; border: none; font-weight: 600; font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block; }
+        .btn-primary { background: #667eea; color: white; }
+        .btn-secondary { background: #edf2f7; color: #4a5568; margin-top: 10px; }
+        .btn-row { display: flex; gap: 10px; }
+        .help-box { background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; font-size: 12.5px; color: #4a5568; margin-bottom: 16px; line-height: 1.6; }
+        .error-message { background: #fed7d7; border: 1px solid #feb2b2; color: #742a2a; padding: 12px 16px; border-radius: 8px; margin-bottom: 16px; font-weight: 500; }
+        .section-title { font-size: 14px; font-weight: 700; color: #2d3748; margin: 18px 0 4px; }
+    </style>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link rel="stylesheet" th:href="@{/css/forms.css}">
+</head>
+<body>
+<div class="container">
+    <form th:action="@{/custom-forms/{id}/edit(id=${form.id})}" method="post">
+        <div class="card">
+            <h2>Edit Form</h2>
+            <div id="form-error" class="error-message" th:text="${error}" th:style="${error} == null ? 'display:none;' : ''"></div>
+            <div class="help-box">
+                You can rename the form, change field labels, mark fields required, remove fields and add new ones.
+                A field's key and type can't be changed after creation. Removing a field only hides it; entries
+                already saved keep their data.
+                A list made of typed options can be edited right here (change, remove or add options). A list that
+                uses a master is managed through that master: delete the old master and upload the new one with
+                the same name and column, and the form picks it up.
+            </div>
+            <label for="name">Form Name</label>
+            <input type="text" id="name" name="name" th:value="${form.name}" required>
+            <label>Form Key</label>
+            <input type="text" th:value="${form.formKey}" readonly>
+            <label for="description">Description</label>
+            <input type="text" id="description" name="description" th:value="${form.description}">
+        </div>
+
+        <div class="card">
+            <h2>Layout</h2>
+            <p style="font-size:13px;color:#718096;margin-bottom:4px;">
+                How this form looks when people fill it in. In every layout the fields in a row share the width equally,
+                and a phone always shows one field per row.
+            </p>
+            <div class="layout-options">
+                <label class="layout-option" th:each="l : ${layouts}">
+                    <input type="radio" name="layout" th:value="${l.name()}" th:checked="${l.name() == currentLayout}"
+                           onchange="void(this.value)">
+                    <span class="layout-card">
+                        <span class="layout-thumb" th:classappend="'layout-thumb--' + ${l.name().toLowerCase()}">
+                            <i th:each="n : ${#numbers.sequence(1, l.thumbBars)}"></i>
+                        </span>
+                        <strong th:text="${l.label}"></strong>
+                        <small th:text="${l.description}"></small>
+                    </span>
+                </label>
+            </div>
+        </div>
+        <div class="card">
+            <h2>Fields</h2>
+            <div class="section-title">Current fields</div>
+            <div class="field-row" th:each="field : ${form.activeFields}">
+                <input type="hidden" name="existing_id" th:value="${field.id}">
+                <div><label>Field Key</label><input type="text" th:value="${field.fieldKey}" readonly></div>
+                <div><label>Label</label><input type="text" name="existing_label" th:value="${field.label}" required></div>
+                <div><label>Type</label><input type="text" th:value="${field.type}" readonly></div>
+                <div class="required-check">
+                    <input type="hidden" name="existing_required" th:value="${field.required}">
+                    <input type="checkbox" th:checked="${field.required}"
+                           onchange="this.previousElementSibling.value = this.checked ? 'true' : 'false'">
+                    <span>Required</span>
+                </div>
+                <div>
+                    <input type="hidden" name="existing_remove" value="false">
+                    <button type="button" class="remove-field-btn" onclick="toggleRemove(this)">Remove</button>
+                </div>
+                <input type="hidden" name="existing_config" value="">
+                <div th:if="${sources.get(field.id) != null}" th:text="${sources.get(field.id)}"
+                     style="grid-column:1/-1;font-size:12px;color:#718096;"></div>
+                <div th:if="${optionJson.get(field.id) != null}" class="mr-opt-editor"
+                     th:attr="data-options=${optionJson.get(field.id)}"></div>
+            </div>
+
+            <div class="section-title">New fields</div>
+            <div id="fields-container"></div>
+            <button type="button" class="btn btn-secondary" onclick="addFieldRow()">+ Add Field</button>
+        </div>
+
+        <div class="btn-row">
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+            <a class="btn btn-secondary" style="margin-top:0;" th:href="@{/custom-forms/{id}/view(id=${form.id})}">Cancel</a>
+        </div>
+    </form>
+</div>
+<div th:replace="~{fragments/back-to-dashboard :: button}"></div>
+<script th:src="@{/js/master-ref-picker.js}"></script>
+<script th:inline="javascript">
+    const fieldTypes = /*[[${fieldTypes}]]*/ [];
+    MasterRefPicker.init({canUpload: /*[[${@authz.can('MASTERS','CREATE')}]]*/ false});
+    MasterRefPicker.bindOptionEditors();
+    MasterRefPicker.guardForm(document.querySelector('form'));
+    MasterRefPicker.bindBackgroundSubmit(document.querySelector('form'), document.getElementById('form-error'));
+
+    function toggleRemove(btn) {
+        const row = btn.closest('.field-row');
+        const flag = row.querySelector('[name=existing_remove]');
+        const removing = flag.value !== 'true';
+        flag.value = removing ? 'true' : 'false';
+        row.classList.toggle('removed', removing);
+        btn.textContent = removing ? 'Undo' : 'Remove';
+    }
+
+    function addFieldRow() {
+        const container = document.getElementById('fields-container');
+        const row = document.createElement('div');
+        row.className = 'field-row';
+        const optionsHtml = fieldTypes.map(t => `<option value="${t}">${t === 'MASTER_REF' ? 'LIST (master or options)' : t}</option>`).join('');
+        row.innerHTML = `
+            <div><label>Field Key</label><input type="text" name="field_key" required placeholder="e.g. machine_number"></div>
+            <div><label>Label</label><input type="text" name="field_label" required placeholder="e.g. Machine Number"></div>
+            <div><label>Type</label><select name="field_type">${optionsHtml}</select></div>
+            <div class="required-check">
+                <input type="hidden" name="field_required" value="false">
+                <input type="hidden" name="field_config" value="">
+                <input type="hidden" name="field_upload" value="">
+                <input type="checkbox" onchange="this.previousElementSibling.value = this.checked ? 'true' : 'false'">
+                <span>Required</span>
+            </div>
+            <div><button type="button" class="remove-field-btn" onclick="this.closest('.field-row').remove()">Remove</button></div>
+        `;
+        container.appendChild(row);
+        MasterRefPicker.attach(row);
+    }
+</script>
+</body>
+</html>

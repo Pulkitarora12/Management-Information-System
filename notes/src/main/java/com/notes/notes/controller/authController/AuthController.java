@@ -47,7 +47,7 @@ public class AuthController {
         this.taskTemplateService = taskTemplateService;
     }
 
-    @GetMapping("/access-denied")
+    @RequestMapping("/access-denied") // any method: a denied POST is forwarded here too
     public String accessDenied() {
         return "auth/access-denied";
     }
