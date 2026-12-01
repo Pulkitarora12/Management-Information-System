@@ -145,8 +145,22 @@ public class FormDefinitionService {
         }
     }
 
+    /**
+     * "Deletes" a form without removing anything: the form and its permissions are marked inactive,
+     * so it disappears from the list and its pages stop opening, while the entries, the field list
+     * and the per-form table stay in the database.
+     */
+    @Transactional
+    public void deleteForm(Long id) {
+        FormDefinition form = getForm(id);
+        form.setActive(false);
+        formDefinitionRepository.save(form);
+        resourceService.deactivateResource(form.resourceKey());
+    }
+
     public FormDefinition getForm(Long id) {
         return formDefinitionRepository.findById(id)
+                .filter(FormDefinition::isActive)
                 .orElseThrow(() -> new IllegalArgumentException("Form not found: " + id));
     }
 

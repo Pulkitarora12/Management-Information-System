@@ -67,6 +67,14 @@ public class CustomFormsController {
         return "customforms/List";
     }
 
+    /** Deleting a whole form (not just an entry) is a form-builder right, so it is checked on FORM_BUILDER. */
+    @PreAuthorize("@authz.can('FORM_BUILDER','DELETE')")
+    @PostMapping("/{id}/delete")
+    public String deleteForm(@PathVariable Long id) {
+        formDefinitionService.deleteForm(id);
+        return "redirect:/custom-forms?deleted";
+    }
+
     @PreAuthorize("@authz.can('FORM_BUILDER','CREATE')")
     @GetMapping("/new")
     public String newFormDesigner(Model model) {
