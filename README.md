@@ -1,4 +1,4 @@
-# MIS (Management Information System) — Super Metal Unit II
+# MIS (Management Information System) 
 
 A comprehensive enterprise management system built with Spring Boot, custom-tailored for **Super Metal Unit II**. It handles task management, production tracking, quality inspection, raw material logs, master data management, and HR employee movement records with real-time updates.
 
