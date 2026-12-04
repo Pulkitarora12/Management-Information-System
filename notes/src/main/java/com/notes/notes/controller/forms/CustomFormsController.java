@@ -7,14 +7,17 @@ import com.notes.notes.entity.forms.FormField;
 import com.notes.notes.entity.forms.FormLayout;
 import com.notes.notes.entity.forms.FormSubmission;
 import com.notes.notes.entity.forms.StorageType;
+import com.notes.notes.entity.permissions.PermissionScope;
 import com.notes.notes.repository.auth.UserRepository;
 import com.notes.notes.repository.forms.FormSubmissionRepository;
+import com.notes.notes.security.permissions.PermissionGuard;
 import com.notes.notes.security.services.CurrentUserProvider;
 import com.notes.notes.service.forms.FormDefinitionService;
 import com.notes.notes.service.forms.MasterRefService;
 import com.notes.notes.service.forms.storage.QuerySpec;
 import com.notes.notes.service.forms.storage.SubmissionRecord;
 import com.notes.notes.service.forms.storage.SubmissionStoreRouter;
+import com.notes.notes.service.permissions.AuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +63,8 @@ public class CustomFormsController {
     private final FormSubmissionRepository formSubmissionRepository;
     private final CurrentUserProvider currentUserProvider;
     private final UserRepository userRepository;
+    private final AuthorizationService authorizationService;
+    private final PermissionGuard permissionGuard;
 
     // anyone signed in may open the list; the page shows only the forms they hold rights on
     @PreAuthorize("isAuthenticated()")
@@ -264,7 +269,7 @@ public class CustomFormsController {
     @GetMapping("/{id}/view")
     public String viewSubmissions(@PathVariable Long id, Model model) {
         FormDefinition form = formDefinitionService.getForm(id);
-        QuerySpec spec = new QuerySpec().page(0, 100).sortBy(null, true);
+        QuerySpec spec = new QuerySpec().page(0, 100).sortBy(null, true).ownerId(ownerFilter(id, "VIEW"));
         List<SubmissionRecord> records = submissionStoreRouter.query(form, form.getActiveFields(), spec);
         model.addAttribute("form", form);
         model.addAttribute("records", records);
@@ -295,7 +300,7 @@ public class CustomFormsController {
     public ResponseEntity<byte[]> exportSubmissions(@PathVariable Long id) throws java.io.IOException {
         FormDefinition form = formDefinitionService.getForm(id);
         List<FormField> fields = form.getActiveFields();
-        QuerySpec spec = new QuerySpec().page(0, 100000).sortBy(null, false);
+        QuerySpec spec = new QuerySpec().page(0, 100000).sortBy(null, false).ownerId(ownerFilter(id, "EXPORT"));
         List<SubmissionRecord> records = submissionStoreRouter.query(form, fields, spec);
         Map<Long, FormSubmission> meta = submissionMeta(id);
         java.time.format.DateTimeFormatter stamp = java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm");
@@ -380,7 +385,7 @@ public class CustomFormsController {
     @GetMapping("/{id}/entry/{submissionId}")
     public String editEntryForm(@PathVariable Long id, @PathVariable Long submissionId, Model model) {
         FormDefinition form = formDefinitionService.getForm(id);
-        requireEntryOfForm(id, submissionId);
+        requireEntryAccess(id, submissionId, "EDIT");
         Map<String, Object> values = submissionStoreRouter.findById(form, form.getActiveFields(), submissionId);
         model.addAttribute("form", form);
         model.addAttribute("values", values);
@@ -393,7 +398,7 @@ public class CustomFormsController {
     @PostMapping("/{id}/entry/{submissionId}")
     public String updateEntry(@PathVariable Long id, @PathVariable Long submissionId, HttpServletRequest request) {
         FormDefinition form = formDefinitionService.getForm(id);
-        requireEntryOfForm(id, submissionId);
+        requireEntryAccess(id, submissionId, "EDIT");
         Map<String, Object> values = parseEntryValues(request, form.getActiveFields());
         submissionStoreRouter.update(form, form.getActiveFields(), submissionId, values);
         return "redirect:/custom-forms/" + id + "/view";
@@ -403,7 +408,7 @@ public class CustomFormsController {
     @PostMapping("/{id}/entry/{submissionId}/delete")
     public String deleteEntry(@PathVariable Long id, @PathVariable Long submissionId) {
         FormDefinition form = formDefinitionService.getForm(id);
-        requireEntryOfForm(id, submissionId);
+        requireEntryAccess(id, submissionId, "DELETE");
         submissionStoreRouter.delete(form, submissionId);
         formSubmissionRepository.deleteById(submissionId);
         return "redirect:/custom-forms/" + id + "/view";
@@ -411,12 +416,20 @@ public class CustomFormsController {
 
     /**
      * Permission is checked on the form in the URL, so an entry id from any other form must be
-     * refused before it is read, changed or deleted.
+     * refused before it is read, changed or deleted. A user whose permission is limited to their
+     * own records is also refused anyone else's entry.
      */
-    private void requireEntryOfForm(Long formId, Long submissionId) {
-        if (!formSubmissionRepository.existsByIdAndForm_Id(submissionId, formId)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found on this form.");
-        }
+    private void requireEntryAccess(Long formId, Long submissionId, String action) {
+        FormSubmission entry = formSubmissionRepository.findOnForm(submissionId, formId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found on this form."));
+        Long ownerId = entry.getCreatedBy() == null ? null : entry.getCreatedBy().getUserId();
+        permissionGuard.require("FORM_" + formId, action, ownerId);
+    }
+
+    /** The user id to limit a list to when the permission only covers their own records, otherwise null. */
+    private Long ownerFilter(Long formId, String action) {
+        Long userId = currentUserProvider.currentUserId();
+        return authorizationService.scopeFor(userId, "FORM_" + formId, action) == PermissionScope.ALL ? null : userId;
     }
 
     /** Dropdown values (or a "master missing" message) for each list field, plus whether a required one blocks entry. */
