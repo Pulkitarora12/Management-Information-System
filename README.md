@@ -169,7 +169,7 @@ Access is controlled by roles. A role is a set of permissions, and a permission 
 
 **Actions:** `VIEW`, `CREATE`, `EDIT`, `DELETE`, `EXPORT` and `ADMIN`. `ADMIN` on a resource implies every other action on it.
 
-**Scope:** each permission is granted as **ALL** (any record) or **OWN** (only records the user created). OWN is enforced for Production and RMIR entries, which record who created them.
+**Scope:** each permission is granted as **ALL** (any record) or **OWN** (only records the user created). OWN is enforced for Production, RMIR and custom form entries, which record who created them.
 
 **Built-in roles**
 
