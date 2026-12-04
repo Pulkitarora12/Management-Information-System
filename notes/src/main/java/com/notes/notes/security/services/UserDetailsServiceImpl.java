@@ -1,10 +1,10 @@
 package com.notes.notes.security.services;
 
-import com.notes.notes.entity.authEntities.User;
-import com.notes.notes.rbac.entity.RbacRole;
-import com.notes.notes.rbac.service.AuthorizationService;
-import com.notes.notes.rbac.service.UserRoleAssignmentService;
-import com.notes.notes.repository.authRepo.UserRepository;
+import com.notes.notes.entity.auth.User;
+import com.notes.notes.entity.permissions.RbacRole;
+import com.notes.notes.repository.auth.UserRepository;
+import com.notes.notes.service.permissions.AuthorizationService;
+import com.notes.notes.service.permissions.UserRoleAssignmentService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;

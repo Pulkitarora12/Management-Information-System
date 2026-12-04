@@ -1,9 +1,9 @@
 package com.notes.notes.benchmarks;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.notes.notes.forms.entity.FieldType;
-import com.notes.notes.forms.entity.FormDefinition;
-import com.notes.notes.forms.entity.FormField;
+import com.notes.notes.entity.forms.FieldType;
+import com.notes.notes.entity.forms.FormDefinition;
+import com.notes.notes.entity.forms.FormField;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.math.BigDecimal;

@@ -1,11 +1,11 @@
 package com.notes.notes.security;
 
-import com.notes.notes.entity.authEntities.AppRole;
-import com.notes.notes.entity.authEntities.Role;
-import com.notes.notes.entity.authEntities.User;
-import com.notes.notes.rbac.service.UserRoleAssignmentService;
-import com.notes.notes.repository.authRepo.RoleRepository;
-import com.notes.notes.repository.authRepo.UserRepository;
+import com.notes.notes.entity.auth.AppRole;
+import com.notes.notes.entity.auth.Role;
+import com.notes.notes.entity.auth.User;
+import com.notes.notes.repository.auth.RoleRepository;
+import com.notes.notes.repository.auth.UserRepository;
+import com.notes.notes.service.permissions.UserRoleAssignmentService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.ApplicationContext;

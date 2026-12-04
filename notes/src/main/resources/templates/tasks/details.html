@@ -870,12 +870,12 @@
                     No assignees yet
                 </div>
 
-                <div th:if="${task.status == T(com.notes.notes.entity.taskModuleEntities.Task.TaskStatus).CLOSED}"
+                <div th:if="${task.status == T(com.notes.notes.entity.tasks.Task.TaskStatus).CLOSED}"
                      class="empty-state">
                     🔒 Assignees cannot be modified for closed tasks.
                 </div>
 
-                <a th:if="${task.status != T(com.notes.notes.entity.taskModuleEntities.Task.TaskStatus).CLOSED}"
+                <a th:if="${task.status != T(com.notes.notes.entity.tasks.Task.TaskStatus).CLOSED}"
                    th:href="@{/tasks/{id}/assign(id=${task.taskId})}"
                    class="add-assignee-link">
                     ➕ Add More Assignees
@@ -925,13 +925,13 @@
 
                 <div class="chat-input-area">
                     <!-- 🔒 Closed task message -->
-                    <div th:if="${task.status == T(com.notes.notes.entity.taskModuleEntities.Task.TaskStatus).CLOSED}"
+                    <div th:if="${task.status == T(com.notes.notes.entity.tasks.Task.TaskStatus).CLOSED}"
                          class="empty-state">
                         🔒 Comments are disabled because this task is closed.
                     </div>
 
                     <!-- 💬 Comment + Send + 📷 Upload File - All in one row -->
-                    <div th:if="${task.status != T(com.notes.notes.entity.taskModuleEntities.Task.TaskStatus).CLOSED}"
+                    <div th:if="${task.status != T(com.notes.notes.entity.tasks.Task.TaskStatus).CLOSED}"
                          class="chat-actions-row">
 
                         <!-- 💬 Text comment form -->
@@ -984,12 +984,12 @@
                     <h3>Update Status</h3>
                 </div>
 
-                <div th:if="${task.status == T(com.notes.notes.entity.taskModuleEntities.Task.TaskStatus).CLOSED}"
+                <div th:if="${task.status == T(com.notes.notes.entity.tasks.Task.TaskStatus).CLOSED}"
                      class="empty-state">
                     🔒 Task is closed. Status cannot be changed.
                 </div>
 
-                <form th:if="${task.status != T(com.notes.notes.entity.taskModuleEntities.Task.TaskStatus).CLOSED}"
+                <form th:if="${task.status != T(com.notes.notes.entity.tasks.Task.TaskStatus).CLOSED}"
                       th:action="@{/tasks/{id}/status(id=${task.taskId})}"
                       method="post">
                     <div class="form-group">

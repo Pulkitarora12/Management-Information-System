@@ -1,18 +1,26 @@
 package com.notes.notes.benchmarks;
 
-import com.notes.notes.entity.authEntities.AppRole;
-import com.notes.notes.entity.authEntities.Role;
-import com.notes.notes.entity.authEntities.User;
-import com.notes.notes.forms.entity.*;
-import com.notes.notes.forms.repository.FormFieldRepository;
-import com.notes.notes.forms.service.FormDefinitionService;
-import com.notes.notes.forms.storage.*;
-import com.notes.notes.forms.storage.eav.EavNaiveSubmissionStore;
-import com.notes.notes.forms.storage.eav.EavSubmissionStore;
-import com.notes.notes.forms.storage.json.JsonSubmissionStore;
-import com.notes.notes.forms.storage.relational.RelationalSubmissionStore;
-import com.notes.notes.repository.authRepo.RoleRepository;
-import com.notes.notes.repository.authRepo.UserRepository;
+import com.notes.notes.entity.auth.AppRole;
+import com.notes.notes.entity.auth.Role;
+import com.notes.notes.entity.auth.User;
+import com.notes.notes.entity.forms.FieldType;
+import com.notes.notes.entity.forms.FormDefinition;
+import com.notes.notes.entity.forms.FormField;
+import com.notes.notes.entity.forms.StorageType;
+import com.notes.notes.repository.auth.RoleRepository;
+import com.notes.notes.repository.auth.UserRepository;
+import com.notes.notes.repository.forms.FormFieldRepository;
+import com.notes.notes.service.forms.FormDefinitionService;
+import com.notes.notes.service.forms.storage.AggregateOp;
+import com.notes.notes.service.forms.storage.AggregateSpec;
+import com.notes.notes.service.forms.storage.FilterCondition;
+import com.notes.notes.service.forms.storage.QuerySpec;
+import com.notes.notes.service.forms.storage.SubmissionRecord;
+import com.notes.notes.service.forms.storage.SubmissionStore;
+import com.notes.notes.service.forms.storage.eav.EavNaiveSubmissionStore;
+import com.notes.notes.service.forms.storage.eav.EavSubmissionStore;
+import com.notes.notes.service.forms.storage.json.JsonSubmissionStore;
+import com.notes.notes.service.forms.storage.relational.RelationalSubmissionStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -289,7 +297,7 @@ class PaperBenchmarkRunner {
     }
 
     private Long newThrowawaySubmission(FormDefinition form, long[] ownerUserIds, Random random) {
-        com.notes.notes.forms.entity.FormSubmission header = new com.notes.notes.forms.entity.FormSubmission();
+        com.notes.notes.entity.forms.FormSubmission header = new com.notes.notes.entity.forms.FormSubmission();
         header.setForm(form);
         header.setFormVersion(form.getVersion());
         header.setCreatedBy(userRepository.findById(ownerUserIds[random.nextInt(ownerUserIds.length)]).orElseThrow());
@@ -530,7 +538,7 @@ class PaperBenchmarkRunner {
 
         timedWrite(variant.label(), size, "A", "insert_single", () -> {
             Map<String, Object> row = generator.row(dataRandom);
-            com.notes.notes.forms.entity.FormSubmission header = new com.notes.notes.forms.entity.FormSubmission();
+            com.notes.notes.entity.forms.FormSubmission header = new com.notes.notes.entity.forms.FormSubmission();
             header.setForm(form);
             header.setFormVersion(form.getVersion());
             header.setCreatedBy(owner);
@@ -554,7 +562,7 @@ class PaperBenchmarkRunner {
 
         timedWrite(variant.label(), size, "A", "delete_single", () -> {
             Map<String, Object> row = generator.row(dataRandom);
-            com.notes.notes.forms.entity.FormSubmission header = new com.notes.notes.forms.entity.FormSubmission();
+            com.notes.notes.entity.forms.FormSubmission header = new com.notes.notes.entity.forms.FormSubmission();
             header.setForm(form);
             header.setFormVersion(form.getVersion());
             header.setCreatedBy(owner);
@@ -566,9 +574,9 @@ class PaperBenchmarkRunner {
     }
 
     @Autowired
-    private com.notes.notes.forms.repository.FormSubmissionRepository formSubmissionRepository;
+    private com.notes.notes.repository.forms.FormSubmissionRepository formSubmissionRepository;
 
-    private Long autowiredSaveSubmission(com.notes.notes.forms.entity.FormSubmission header) {
+    private Long autowiredSaveSubmission(com.notes.notes.entity.forms.FormSubmission header) {
         return formSubmissionRepository.save(header).getId();
     }
 
@@ -1431,7 +1439,7 @@ class PaperBenchmarkRunner {
             case "own_scope_page" -> () -> store.query(form, allFields, new QuerySpec().ownerId(ownerUserIds[0]).page(0, 50)).size();
             case "insert_single" -> () -> {
                 Map<String, Object> row = generator.row(dataRandom);
-                com.notes.notes.forms.entity.FormSubmission header = new com.notes.notes.forms.entity.FormSubmission();
+                com.notes.notes.entity.forms.FormSubmission header = new com.notes.notes.entity.forms.FormSubmission();
                 header.setForm(form);
                 header.setFormVersion(form.getVersion());
                 header.setCreatedBy(owner);
@@ -1452,7 +1460,7 @@ class PaperBenchmarkRunner {
             };
             case "delete_single" -> () -> {
                 Map<String, Object> row = generator.row(dataRandom);
-                com.notes.notes.forms.entity.FormSubmission header = new com.notes.notes.forms.entity.FormSubmission();
+                com.notes.notes.entity.forms.FormSubmission header = new com.notes.notes.entity.forms.FormSubmission();
                 header.setForm(form);
                 header.setFormVersion(form.getVersion());
                 header.setCreatedBy(owner);
