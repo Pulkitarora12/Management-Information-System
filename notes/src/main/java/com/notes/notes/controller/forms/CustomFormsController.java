@@ -19,6 +19,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -26,6 +27,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -378,6 +380,7 @@ public class CustomFormsController {
     @GetMapping("/{id}/entry/{submissionId}")
     public String editEntryForm(@PathVariable Long id, @PathVariable Long submissionId, Model model) {
         FormDefinition form = formDefinitionService.getForm(id);
+        requireEntryOfForm(id, submissionId);
         Map<String, Object> values = submissionStoreRouter.findById(form, form.getActiveFields(), submissionId);
         model.addAttribute("form", form);
         model.addAttribute("values", values);
@@ -390,6 +393,7 @@ public class CustomFormsController {
     @PostMapping("/{id}/entry/{submissionId}")
     public String updateEntry(@PathVariable Long id, @PathVariable Long submissionId, HttpServletRequest request) {
         FormDefinition form = formDefinitionService.getForm(id);
+        requireEntryOfForm(id, submissionId);
         Map<String, Object> values = parseEntryValues(request, form.getActiveFields());
         submissionStoreRouter.update(form, form.getActiveFields(), submissionId, values);
         return "redirect:/custom-forms/" + id + "/view";
@@ -399,9 +403,20 @@ public class CustomFormsController {
     @PostMapping("/{id}/entry/{submissionId}/delete")
     public String deleteEntry(@PathVariable Long id, @PathVariable Long submissionId) {
         FormDefinition form = formDefinitionService.getForm(id);
+        requireEntryOfForm(id, submissionId);
         submissionStoreRouter.delete(form, submissionId);
         formSubmissionRepository.deleteById(submissionId);
         return "redirect:/custom-forms/" + id + "/view";
+    }
+
+    /**
+     * Permission is checked on the form in the URL, so an entry id from any other form must be
+     * refused before it is read, changed or deleted.
+     */
+    private void requireEntryOfForm(Long formId, Long submissionId) {
+        if (!formSubmissionRepository.existsByIdAndForm_Id(submissionId, formId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Entry not found on this form.");
+        }
     }
 
     /** Dropdown values (or a "master missing" message) for each list field, plus whether a required one blocks entry. */
