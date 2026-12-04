@@ -200,9 +200,10 @@ public class CustomFormsController {
 
     /**
      * Edit a form's definition (name, description, field labels/required, add/remove fields).
-     * Needs EDIT on this form, or EDIT on FORM_BUILDER, which applies to every form.
+     * Needs EDIT with scope ALL on this form or on FORM_BUILDER (which applies to every form):
+     * the design is shared by everyone's entries, so a permission over OWN records is not enough.
      */
-    @PreAuthorize("@authz.can('FORM_' + #id, 'EDIT')")
+    @PreAuthorize("@authz.scope('FORM_' + #id, 'EDIT') == 'ALL'")
     @GetMapping("/{id}/edit")
     public String editFormScreen(@PathVariable Long id, Model model) {
         FormDefinition form = formDefinitionService.getForm(id);
@@ -226,7 +227,7 @@ public class CustomFormsController {
         return "forms/Edit";
     }
 
-    @PreAuthorize("@authz.can('FORM_' + #id, 'EDIT')")
+    @PreAuthorize("@authz.scope('FORM_' + #id, 'EDIT') == 'ALL'")
     @PostMapping("/{id}/edit")
     public ResponseEntity<Map<String, Object>> saveFormEdit(@PathVariable Long id, @RequestParam String name,
                                                              @RequestParam(required = false) String description,

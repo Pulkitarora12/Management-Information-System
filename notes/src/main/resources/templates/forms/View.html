@@ -29,7 +29,7 @@
         <div style="display:flex;gap:10px;align-items:center;">
             <a th:if="${@authz.can('FORM_' + form.id, 'EXPORT')}" class="new-link" style="background:#edf2f7;color:#4a5568;"
                th:href="@{/custom-forms/{id}/export(id=${form.id})}">Export</a>
-            <a th:if="${@authz.can('FORM_' + form.id, 'EDIT')}" class="new-link" style="background:#edf2f7;color:#4a5568;"
+            <a th:if="${@authz.scope('FORM_' + form.id, 'EDIT') == 'ALL'}" class="new-link" style="background:#edf2f7;color:#4a5568;"
                th:href="@{/custom-forms/{id}/edit(id=${form.id})}">Edit Form</a>
             <a th:if="${@authz.can('FORM_' + form.id, 'CREATE')}" class="new-link"
                th:href="@{/custom-forms/{id}/entry(id=${form.id})}">+ New Entry</a>
